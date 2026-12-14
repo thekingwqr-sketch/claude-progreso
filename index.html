@@ -35,6 +35,10 @@ h1{font-size:clamp(32px,7vw,52px);margin:18px 0 10px;overflow-wrap:anywhere}
 .stat{border-top:2px solid currentColor;padding-top:8px}
 .stat .big{font-size:clamp(26px,6vw,40px)}
 .stat small{display:block;font-size:13px;opacity:.85}
+.now{margin-top:18px;background:color-mix(in srgb,var(--bandInk) 12%,transparent);border-radius:12px;padding:12px 14px}
+.now b{font:600 clamp(18px,4.5vw,22px)/1.25 Outfit,Inter,sans-serif;display:block;overflow-wrap:anywhere}
+.now small{opacity:.85;font-size:14px;display:block;margin-top:4px;overflow-wrap:anywhere}
+.tasks .d{margin-left:auto;padding-left:10px;color:var(--soft);font-size:13px;white-space:nowrap;text-decoration:none!important}
 .bar{height:12px;background:color-mix(in srgb,var(--bandInk) 22%,transparent);border-radius:6px;margin-top:18px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--bandInk);border-radius:6px;transition:width .5s}
 .alert{background:var(--acc);color:#fff;font-weight:600;padding:14px 0}
@@ -93,10 +97,11 @@ footer{padding:22px 0 40px;color:var(--soft);font-size:13px}
     <span id="pill" class="pill"><span class="dot"></span><span id="pilltx">—</span></span>
     <div id="meta" class="meta"></div>
     <div id="chips" class="chips"></div>
+    <div id="now" class="now hide"><b id="nowB"></b><small id="nowS"></small></div>
     <div class="stats">
-      <div class="stat"><div class="big" id="sTasks">—</div><small id="sTasksL">tareas hechas</small></div>
+      <div class="stat"><div class="big" id="sTasks">—</div><small id="sTasksL">pasos hechos</small></div>
+      <div class="stat"><div class="big" id="sLeft">—</div><small id="sLeftL">quedan</small></div>
       <div class="stat"><div class="big" id="sTime">—</div><small id="sTimeL">en este turno</small></div>
-      <div class="stat"><div class="big" id="sTools">—</div><small>acciones</small></div>
     </div>
     <div class="bar" aria-hidden="true"><i id="barI" style="width:0"></i></div>
   </div>
@@ -113,10 +118,10 @@ footer{padding:22px 0 40px;color:var(--soft);font-size:13px}
     </form>
   </section>
   <div id="view">
+    <section id="secTasks"><h2>Plan</h2><ul id="tasks" class="tasks"></ul></section>
     <section id="secJobs" class="hide"><h2>Renders</h2><div id="jobs"></div></section>
-    <section><h2>Lo que pediste</h2><p id="prompt" class="prompt"></p></section>
-    <section id="secTasks"><h2>Tareas</h2><ul id="tasks" class="tasks"></ul></section>
     <section id="secMsg" class="hide"><h2>Respuesta de Claude</h2><p id="msg" class="msg"></p></section>
+    <section><h2>Lo que pediste</h2><p id="prompt" class="prompt"></p></section>
     <section><h2>Actividad</h2><ul id="feed" class="feed"></ul><button id="more" class="link more hide" type="button">Ver todo</button></section>
   </div>
 </main>
@@ -127,7 +132,7 @@ footer{padding:22px 0 40px;color:var(--soft);font-size:13px}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {get(k){try{return localStorage.getItem(k)||''}catch{return ''}}, set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch{}}};
-const TOOLS = {Bash:'Terminal',Read:'Leyendo',Write:'Escribiendo',Edit:'Editando',MultiEdit:'Editando',NotebookEdit:'Editando notebook',
+const TOOLS = {Bash:'Terminal',PowerShell:'Terminal',mcp__ccd_turn__update_plan:'Plan',Read:'Leyendo',Write:'Escribiendo',Edit:'Editando',MultiEdit:'Editando',NotebookEdit:'Editando notebook',
   Grep:'Buscando en archivos',Glob:'Buscando archivos',WebFetch:'Leyendo web',WebSearch:'Buscando en internet',Task:'Subagente',Agent:'Subagente',
   TodoWrite:'Tareas',TaskCreate:'Nueva tarea',TaskUpdate:'Tarea actualizada',Skill:'Habilidad'};
 const KINDS = {pedido:'Nuevo pedido',fin:'Terminó el turno',aviso:'Necesita tu atención',sesion:'Sesión',subagente:'Subagente'};
@@ -155,8 +160,30 @@ function dur(ms){
   const m = Math.floor(ms/60000), s = Math.floor(ms/1000)%60;
   return m >= 60 ? `${Math.floor(m/60)} h ${m%60} min` : m ? `${m} min ${s} s` : `${s} s`;
 }
+const durMin = ms => { const m = Math.max(1, Math.ceil(ms/60000)); return m >= 60 ? `${Math.floor(m/60)} h ${m%60} min` : `${m} min`; };
 const hhmm = ms => new Date(ms).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-const toolName = t => TOOLS[t] || (t||'').replace(/^mcp__[^_]+__/,'').replace(/_/g,' ');
+const toolName = t => TOOLS[t] || ((t||'').endsWith('update_plan') ? 'Plan' : (t||'').replace(/^mcp__.*?__(?=[^_])/,'').replace(/_/g,' '));
+
+// Pasos del plan y cuánto falta (KING 2026-12-13: «no me dice cuántos pasos llevas y el estimado de cuánto falta»).
+// Estimado = lo que han tardado de media los pasos hechos × los que quedan, menos lo que lleva el paso actual.
+// Si hay un render en marcha que tardará más, manda el render.
+function planInfo(s, live, working){
+  const ts = s.tareas || []; if (!ts.length) return null;
+  const done = ts.filter(t => t.s === 'completed').length, total = ts.length;
+  const cur = ts.find(t => t.s === 'in_progress');
+  const fins = ts.filter(t => t.s === 'completed' && t.fin).map(t => t.fin);
+  let quedan = null;
+  if (working && done < total && fins.length && s.plan_inicio) {
+    const last = Math.max(...fins), avg = (last - s.plan_inicio) / fins.length;
+    quedan = Math.max(0, avg * (total - done) - (Date.now() - last));
+  }
+  let porRender = false;
+  if (working && live?.quedan != null) {
+    const r = live.quedan * 1000 - (Date.now() - (live.visto || Date.now()));
+    if (r > (quedan ?? 0)) { quedan = r; porRender = true; }
+  }
+  return {done, total, cur, idx: cur ? ts.indexOf(cur) + 1 : Math.min(total, done + 1), quedan, porRender, sinDatos: working && done < total && !fins.length};
+}
 
 function render(){
   let ses = data?.sesiones || [];
@@ -178,22 +205,48 @@ function render(){
   $('title').textContent = s.proyecto || 'Proyecto';
   $('pill').className = 'pill ' + st;
   $('pilltx').textContent = stale ? 'Sin noticias (¿se cerró?)' : STATES[st] || st;
-  $('meta').textContent = `Última señal ${ago(s.actualizado)} · actualizado ${data._got ? ago(data._got) : ''}`;
+  $('meta').textContent = `Última señal ${ago(s.actualizado)} · ${s.herramientas ?? 0} acciones · panel actualizado ${data._got ? ago(data._got) : ''}`;
   document.title = `${STATES[st]||st} · ${s.proyecto} — Avance de Claude`;
 
   $('chips').dataset.first = ses[0].id;
   $('chips').innerHTML = ses.length < 2 ? '' : ses.map(x =>
     `<button type="button" data-id="${esc(x.id)}" aria-pressed="${x.id===sel}">${esc(x.proyecto)} · ${esc(STATES[x.estado]||x.estado)}</button>`).join('');
 
-  const tasks = s.tareas || [], done = tasks.filter(t => t.s === 'completed').length;
-  const jobs = [...(s.trabajos||[])].sort((x, y) => (y.estado === 'en curso') - (x.estado === 'en curso') || y.inicio - x.inicio).slice(0, 3);
+  const tasks = s.tareas || [];
+  const working = (st === 'trabajando' || st === 'esperando') && !stale;
+  // Renders que importan: en marcha, o terminados hace < 15 min que duraron ≥ 20 s (lo demás eran comandos cortos).
+  const jobs = [...(s.trabajos||[])].filter(j => j.estado === 'en curso' || j.estado === 'error' ||
+      (j.final && Date.now() - j.final < 15*60000 && j.final - j.inicio >= 20000))
+    .sort((x, y) => (y.estado === 'en curso') - (x.estado === 'en curso') || y.inicio - x.inicio).slice(0, 3);
   const live = jobs.find(j => j.estado === 'en curso' && j.pct != null);
-  if (live && !tasks.some(t => t.s !== 'completed')) {
+  const P = planInfo(s, live, working);
+  if (P) {
+    $('sTasks').textContent = `${P.done}/${P.total}`; $('sTasksL').textContent = 'pasos hechos';
+    $('barI').style.width = (100*P.done/P.total) + '%';
+  } else if (live) {
     $('sTasks').textContent = Math.floor(live.pct) + '%'; $('sTasksL').textContent = 'del render';
     $('barI').style.width = live.pct + '%';
   } else {
-    $('sTasks').textContent = tasks.length ? `${done}/${tasks.length}` : '—'; $('sTasksL').textContent = 'tareas hechas';
-    $('barI').style.width = tasks.length ? (100*done/tasks.length) + '%' : (st === 'terminado' ? '100%' : '0');
+    $('sTasks').textContent = '—'; $('sTasksL').textContent = 'sin plan';
+    $('barI').style.width = st === 'terminado' ? '100%' : '0';
+  }
+  if (!working) { $('sLeft').textContent = st === 'terminado' ? '✓' : '—'; $('sLeftL').textContent = st === 'terminado' ? 'terminado' : 'quedan'; }
+  else if (P?.quedan != null) {
+    $('sLeft').textContent = P.quedan < 30000 ? 'ya casi' : '~' + durMin(P.quedan);
+    $('sLeftL').textContent = P.quedan < 30000 ? 'terminando el último paso' : `quedan${P.porRender ? ' (manda el render)' : ''} · hacia las ${hhmm(Date.now() + P.quedan)}`;
+  } else if (live?.quedan != null) { $('sLeft').textContent = '~' + durMin(live.quedan*1000); $('sLeftL').textContent = 'quedan del render'; }
+  else { $('sLeft').textContent = '…'; $('sLeftL').textContent = P?.sinDatos ? 'calculando (tras el 1.er paso)' : 'sin estimado'; }
+  // «Ahora»: paso en curso + última acción, lo primero que se lee.
+  const lastTool = [...(s.eventos||[])].reverse().find(e => e.tipo === 'herramienta');
+  const agentes = (s.eventos||[]).filter(e => e.h >= (s.turno_inicio||0));
+  const subs = agentes.filter(e => e.tipo === 'herramienta' && /^(Agent|Task)$/.test(e.herramienta)).length - agentes.filter(e => e.tipo === 'subagente').length;
+  const nowOn = working && (P || lastTool);
+  $('now').classList.toggle('hide', !nowOn);
+  if (nowOn) {
+    $('nowB').textContent = P ? `Paso ${P.idx} de ${P.total}${P.cur ? ' · ' + P.cur.t : ''}` : 'Trabajando';
+    const curT = P?.cur?.ini ? `en este paso ${dur(Date.now() - P.cur.ini)}` : '';
+    const act = lastTool ? `${toolName(lastTool.herramienta)}${lastTool.texto ? ': ' + lastTool.texto : ''}` : '';
+    $('nowS').textContent = [curT, act, subs > 0 ? `${subs} subagente${subs > 1 ? 's' : ''} trabajando` : ''].filter(Boolean).join(' · ');
   }
   $('secJobs').classList.toggle('hide', !jobs.length);
   $('jobs').innerHTML = jobs.map(j => {
@@ -211,7 +264,6 @@ function render(){
   const fin = [...(s.eventos||[])].reverse().find(e => e.tipo === 'fin');
   if (st === 'trabajando' || st === 'esperando') { $('sTime').textContent = dur(Date.now() - (s.turno_inicio || s.inicio)); $('sTimeL').textContent = 'en este turno'; }
   else { $('sTime').textContent = dur(fin?.duracion); $('sTimeL').textContent = 'duró el último turno'; }
-  $('sTools').textContent = s.herramientas ?? 0;
 
   const alertOn = st === 'esperando';
   $('alert').classList.toggle('hide', !alertOn);
@@ -219,20 +271,23 @@ function render(){
 
   $('prompt').textContent = s.pedido || 'Todavía no hay ningún pedido en esta sesión.';
   $('secTasks').classList.toggle('hide', !tasks.length);
-  $('tasks').innerHTML = tasks.map(t => `<li class="${esc(t.s)}"><span class="ic">${t.s==='completed'?'✓':''}</span><span>${esc(t.s==='in_progress' && t.a ? t.a : t.t)}</span></li>`).join('');
+  $('tasks').innerHTML = tasks.map(t => {
+    const d = t.s === 'completed' && t.ini && t.fin ? dur(t.fin - t.ini) : t.s === 'in_progress' && t.ini && working ? 'lleva ' + dur(Date.now() - t.ini) : '';
+    return `<li class="${esc(t.s)}"><span class="ic">${t.s==='completed'?'✓':''}</span><span>${esc(t.s==='in_progress' && t.a ? t.a : t.t)}</span>${d ? `<span class="d">${esc(d)}</span>` : ''}</li>`;
+  }).join('');
 
   const showMsg = st !== 'trabajando' && s.ultimo_mensaje;
   $('secMsg').classList.toggle('hide', !showMsg);
   $('msg').textContent = showMsg ? s.ultimo_mensaje : '';
 
-  const ev = [...(s.eventos||[])].reverse(), list = showAll ? ev : ev.slice(0, 25);
+  const ev = [...(s.eventos||[])].reverse(), list = showAll ? ev : ev.slice(0, 12);
   $('feed').innerHTML = list.length ? list.map(e => {
     const name = e.tipo === 'herramienta' ? toolName(e.herramienta) : KINDS[e.tipo] || e.tipo;
     const run = e.tipo === 'herramienta' && e.fin == null && st === 'trabajando';
     const extra = e.tipo === 'fin' && e.duracion != null ? `Duró ${dur(e.duracion)}` : e.tipo === 'fin' ? '' : e.texto;
     return `<li class="k-${esc(e.tipo)}${run?' run':''}"><time>${esc(hhmm(e.h))}</time><div><b>${esc(name)}</b>${extra?` <span class="tx">${esc(extra)}</span>`:''}</div></li>`;
   }).join('') : '<li class="empty">Sin actividad todavía.</li>';
-  $('more').classList.toggle('hide', showAll || ev.length <= 25);
+  $('more').classList.toggle('hide', showAll || ev.length <= 12);
 }
 
 async function load(){
@@ -285,8 +340,9 @@ function sample(){
   ].map(([tipo,texto,herramienta,d],i,a) => ({tipo,texto,herramienta,h:t+d,fin:i<a.length-1?t+d+20000:null}));
   return {sesiones:[{id:'a',proyecto:'mi-app-web',estado:'trabajando',inicio:t-20*m,turno_inicio:t-14*m,actualizado:t-18000,
     pedido:'Añade inicio de sesión con Google a la app y escribe pruebas para el flujo completo.',herramientas:23,
-    tareas:[{t:'Revisar el sistema de sesiones actual',s:'completed'},{t:'Configurar OAuth de Google',s:'completed'},
-      {t:'Crear la pantalla de inicio de sesión',s:'completed'},{t:'Escribir pruebas del flujo',s:'in_progress',a:'Escribiendo pruebas del flujo'},
+    plan_inicio:t-13*m,
+    tareas:[{t:'Revisar el sistema de sesiones actual',s:'completed',ini:t-13*m,fin:t-11*m},{t:'Configurar OAuth de Google',s:'completed',ini:t-11*m,fin:t-7*m},
+      {t:'Crear la pantalla de inicio de sesión',s:'completed',ini:t-7*m,fin:t-4*m},{t:'Escribir pruebas del flujo',s:'in_progress',ini:t-4*m},
       {t:'Actualizar la documentación',s:'pending'}],eventos:ev,
     trabajos:[{tipo:'blender',titulo:'Render de la animación final',estado:'en curso',inicio:t-23*m,pct:46.2,quedan:1610,
       detalle:'Fotograma 116 de 250 (1-250) · muestra 96/128',linea:'Fra:116 Mem:812M (Peak 1.4G) | Time:00:11.42 | Remaining:00:03.10 | Sample 96/128'},
