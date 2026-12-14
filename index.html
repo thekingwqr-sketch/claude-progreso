@@ -67,6 +67,19 @@ input{width:100%;font:16px Inter,system-ui,sans-serif;padding:12px;border-radius
 .go{background:var(--ink);color:var(--bg);border:0;border-radius:10px;padding:12px 18px;font:600 16px Inter,sans-serif;min-height:44px;cursor:pointer;justify-self:start}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 footer{padding:22px 0 40px;color:var(--soft);font-size:13px}
+.job{background:var(--card);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.job .row{display:flex;justify-content:space-between;gap:4px 12px;align-items:baseline;flex-wrap:wrap}
+.job b{font-weight:600;overflow-wrap:anywhere}
+.job .pc{font:600 30px/1 Outfit,Inter,sans-serif}
+.jb{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0 8px}
+.jb i{display:block;height:100%;background:var(--acc);border-radius:5px;transition:width .5s}
+.jb.ind i{width:30%;animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+.job .terminado .jb i,.job.terminado .jb i{background:var(--ok)}
+.job small{color:var(--soft);font-size:14px;display:block}
+.job code{display:block;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:6px}
+.tag{font-size:13px;font-weight:600;border-radius:999px;padding:2px 10px;background:var(--line)}
+.tag.en{background:var(--acc);color:#fff}.tag.ok{background:var(--ok);color:#fff}.tag.err{background:#d64545;color:#fff}
 .hide{display:none!important}
 @media(max-width:520px){.stats{gap:8px}.stat small{font-size:12px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -81,7 +94,7 @@ footer{padding:22px 0 40px;color:var(--soft);font-size:13px}
     <div id="meta" class="meta"></div>
     <div id="chips" class="chips"></div>
     <div class="stats">
-      <div class="stat"><div class="big" id="sTasks">—</div><small>tareas hechas</small></div>
+      <div class="stat"><div class="big" id="sTasks">—</div><small id="sTasksL">tareas hechas</small></div>
       <div class="stat"><div class="big" id="sTime">—</div><small id="sTimeL">en este turno</small></div>
       <div class="stat"><div class="big" id="sTools">—</div><small>acciones</small></div>
     </div>
@@ -100,6 +113,7 @@ footer{padding:22px 0 40px;color:var(--soft);font-size:13px}
     </form>
   </section>
   <div id="view">
+    <section id="secJobs" class="hide"><h2>Renders</h2><div id="jobs"></div></section>
     <section><h2>Lo que pediste</h2><p id="prompt" class="prompt"></p></section>
     <section id="secTasks"><h2>Tareas</h2><ul id="tasks" class="tasks"></ul></section>
     <section id="secMsg" class="hide"><h2>Respuesta de Claude</h2><p id="msg" class="msg"></p></section>
@@ -119,7 +133,7 @@ const TOOLS = {Bash:'Terminal',Read:'Leyendo',Write:'Escribiendo',Edit:'Editando
 const KINDS = {pedido:'Nuevo pedido',fin:'Terminó el turno',aviso:'Necesita tu atención',sesion:'Sesión',subagente:'Subagente'};
 const STATES = {trabajando:'Trabajando',esperando:'Esperando tu respuesta',terminado:'Terminado',cerrada:'Sesión cerrada',inactiva:'Sin actividad'};
 
-let data = null, sel = null, showAll = false, etag = '', timer = 0, limit = '';
+let data = null, sel = null, manual = false, showAll = false, etag = '', timer = 0, limit = '';
 let gist = '', tok = store.get('cp_token');
 const demo = location.hash === '#demo';
 
@@ -145,7 +159,9 @@ const hhmm = ms => new Date(ms).toLocaleTimeString([], {hour:'2-digit',minute:'2
 const toolName = t => TOOLS[t] || (t||'').replace(/^mcp__[^_]+__/,'').replace(/_/g,' ');
 
 function render(){
-  const ses = data?.sesiones || [];
+  let ses = data?.sesiones || [];
+  const real = ses.filter(x => x.id !== 'prueba-instalacion');
+  if (real.length) ses = real;
   if (!ses.length) {
     $('title').textContent = gist || demo ? 'Aún no hay actividad' : 'Panel sin conectar';
     $('pilltx').textContent = 'Esperando datos'; $('pill').className = 'pill';
@@ -154,7 +170,7 @@ function render(){
     return;
   }
   $('view').classList.remove('hide');
-  if (!ses.find(s => s.id === sel)) sel = ses[0].id;
+  if (!manual || !ses.find(s => s.id === sel)) sel = ses[0].id;
   const s = ses.find(x => x.id === sel);
   let st = s.estado || 'inactiva';
   const stale = st === 'trabajando' && Date.now() - s.actualizado > 15*60000;
@@ -165,12 +181,33 @@ function render(){
   $('meta').textContent = `Última señal ${ago(s.actualizado)} · actualizado ${data._got ? ago(data._got) : ''}`;
   document.title = `${STATES[st]||st} · ${s.proyecto} — Avance de Claude`;
 
+  $('chips').dataset.first = ses[0].id;
   $('chips').innerHTML = ses.length < 2 ? '' : ses.map(x =>
     `<button type="button" data-id="${esc(x.id)}" aria-pressed="${x.id===sel}">${esc(x.proyecto)} · ${esc(STATES[x.estado]||x.estado)}</button>`).join('');
 
   const tasks = s.tareas || [], done = tasks.filter(t => t.s === 'completed').length;
-  $('sTasks').textContent = tasks.length ? `${done}/${tasks.length}` : '—';
-  $('barI').style.width = tasks.length ? (100*done/tasks.length) + '%' : (st === 'terminado' ? '100%' : '0');
+  const jobs = [...(s.trabajos||[])].sort((x, y) => (y.estado === 'en curso') - (x.estado === 'en curso') || y.inicio - x.inicio).slice(0, 3);
+  const live = jobs.find(j => j.estado === 'en curso' && j.pct != null);
+  if (live && !tasks.some(t => t.s !== 'completed')) {
+    $('sTasks').textContent = Math.floor(live.pct) + '%'; $('sTasksL').textContent = 'del render';
+    $('barI').style.width = live.pct + '%';
+  } else {
+    $('sTasks').textContent = tasks.length ? `${done}/${tasks.length}` : '—'; $('sTasksL').textContent = 'tareas hechas';
+    $('barI').style.width = tasks.length ? (100*done/tasks.length) + '%' : (st === 'terminado' ? '100%' : '0');
+  }
+  $('secJobs').classList.toggle('hide', !jobs.length);
+  $('jobs').innerHTML = jobs.map(j => {
+    const tag = {'en curso':['en','En curso'], terminado:['ok','Terminado'], error:['err','Con error'], 'sin noticias':['','Sin noticias']}[j.estado] || ['', j.estado];
+    const run = j.estado === 'en curso';
+    const took = run ? `lleva ${dur(Date.now() - j.inicio)}` : j.final ? `duró ${dur(j.final - j.inicio)}` : '';
+    const left = run && j.quedan != null ? ` · quedan ~${dur(j.quedan*1000)}` : '';
+    const name = {blender:'Blender', ffmpeg:'FFmpeg', script:'Script'}[j.tipo] || j.tipo;
+    return `<div class="job ${esc(j.estado)}"><div class="row"><b>${esc(name)} · ${esc(j.titulo)}</b><span class="tag ${tag[0]}">${esc(tag[1])}</span></div>
+      <div class="row" style="margin-top:8px"><span class="pc">${j.pct != null ? esc(Math.floor(j.pct)) + '%' : (run ? '…' : '')}</span><small>${esc(took + left)}</small></div>
+      <div class="jb${j.pct == null && run ? ' ind' : ''}"><i style="width:${j.pct != null ? Math.min(100, +j.pct) : (run ? 30 : 100)}%"></i></div>
+      ${j.detalle ? `<small>${esc(j.detalle)}</small>` : ''}${j.linea ? `<code>${esc(j.linea)}</code>` : ''}
+      ${run && !j.linea && Date.now() - j.inicio > 60000 ? '<small>Sin salida en vivo todavía.</small>' : ''}</div>`;
+  }).join('');
   const fin = [...(s.eventos||[])].reverse().find(e => e.tipo === 'fin');
   if (st === 'trabajando' || st === 'esperando') { $('sTime').textContent = dur(Date.now() - (s.turno_inicio || s.inicio)); $('sTimeL').textContent = 'en este turno'; }
   else { $('sTime').textContent = dur(fin?.duracion); $('sTimeL').textContent = 'duró el último turno'; }
@@ -250,12 +287,15 @@ function sample(){
     pedido:'Añade inicio de sesión con Google a la app y escribe pruebas para el flujo completo.',herramientas:23,
     tareas:[{t:'Revisar el sistema de sesiones actual',s:'completed'},{t:'Configurar OAuth de Google',s:'completed'},
       {t:'Crear la pantalla de inicio de sesión',s:'completed'},{t:'Escribir pruebas del flujo',s:'in_progress',a:'Escribiendo pruebas del flujo'},
-      {t:'Actualizar la documentación',s:'pending'}],eventos:ev},
+      {t:'Actualizar la documentación',s:'pending'}],eventos:ev,
+    trabajos:[{tipo:'blender',titulo:'Render de la animación final',estado:'en curso',inicio:t-23*m,pct:46.2,quedan:1610,
+      detalle:'Fotograma 116 de 250 (1-250) · muestra 96/128',linea:'Fra:116 Mem:812M (Peak 1.4G) | Time:00:11.42 | Remaining:00:03.10 | Sample 96/128'},
+      {tipo:'ffmpeg',titulo:'Convertir el teaser a MP4',estado:'terminado',inicio:t-40*m,final:t-36*m,pct:100,detalle:'Tiempo 00:01:30 de 00:01:30 · 2.4x'}]},
     {id:'b',proyecto:'scripts-datos',estado:'terminado',inicio:t-90*m,actualizado:t-50*m,herramientas:9,pedido:'Limpia el CSV de ventas',
       ultimo_mensaje:'Listo: limpié 1.240 filas y guardé ventas_limpio.csv.',tareas:[],eventos:[{tipo:'fin',h:t-50*m,duracion:6*m}]}]};
 }
 
-$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sel = b.dataset.id; showAll = false; render(); } });
+$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sel = b.dataset.id; manual = sel !== $('chips').dataset.first; showAll = false; render(); } });
 $('more').addEventListener('click', () => { showAll = true; render(); });
 $('refresh').addEventListener('click', load);
 $('cfg').addEventListener('click', () => { showSetup($('setup').classList.contains('hide')); $('setup').scrollIntoView({behavior:'smooth'}); });
