@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Avance de Claude</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--sky:#4fb3e8;--band:light-dark(#4fb3e8,#123250);--bandInk:light-dark(#0b1d33,#eaf4fb);
+--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e6eef6);--soft:light-dark(#5a6b80,#93a6ba);
+--line:light-dark(#e3e9f0,#1d3048);--card:light-dark(#f4f8fb,#102036);--acc:#ff7a1a;--ok:light-dark(#1d8a52,#4cc98a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h2{font-size:22px;margin:0 0 12px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+header{background:var(--band);color:var(--bandInk);padding:20px 0 26px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;font-weight:500}
+.top button{background:transparent;color:inherit;border:1.5px solid currentColor;border-radius:999px;padding:8px 14px;font:inherit;min-height:40px;cursor:pointer}
+h1{font-size:clamp(32px,7vw,52px);margin:18px 0 10px;overflow-wrap:anywhere}
+.pill{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:6px 14px;font-weight:600;font-size:15px;background:var(--bandInk);color:var(--band)}
+.dot{width:10px;height:10px;border-radius:50%;background:currentColor}
+.trabajando .dot{animation:p 1.2s infinite}
+@keyframes p{50%{opacity:.25}}
+.esperando{background:var(--acc);color:#fff}
+.meta{margin-top:10px;font-size:14px;opacity:.85}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.chips button{border:1.5px solid currentColor;background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;min-height:40px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips button[aria-pressed=true]{background:var(--bandInk);color:var(--band)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}
+.stat{border-top:2px solid currentColor;padding-top:8px}
+.stat .big{font-size:clamp(26px,6vw,40px)}
+.stat small{display:block;font-size:13px;opacity:.85}
+.bar{height:12px;background:color-mix(in srgb,var(--bandInk) 22%,transparent);border-radius:6px;margin-top:18px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--bandInk);border-radius:6px;transition:width .5s}
+.alert{background:var(--acc);color:#fff;font-weight:600;padding:14px 0}
+.alert p{margin:0}
+main section{padding:26px 0;border-bottom:1px solid var(--line)}
+.prompt,.msg{background:var(--card);border-radius:12px;padding:14px 16px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.msg{max-height:420px;overflow:auto}
+ul{list-style:none;margin:0;padding:0}
+.tasks li{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.tasks li:last-child{border:0}
+.ic{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--soft);margin-top:1px;display:grid;place-items:center;font-size:13px;font-weight:700}
+.completed .ic{background:var(--ok);border-color:var(--ok);color:#fff}
+.completed span{color:var(--soft);text-decoration:line-through}
+.in_progress .ic{border-color:var(--acc);border-top-color:transparent;animation:spin 1s linear infinite}
+.in_progress span{font-weight:600}
+@keyframes spin{to{transform:rotate(360deg)}}
+.feed li{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.feed time{color:var(--soft);font-variant-numeric:tabular-nums;font-size:14px}
+.feed b{font-weight:600}
+.feed .tx{color:var(--soft);overflow-wrap:anywhere}
+.feed .run b::after{content:" …";color:var(--acc)}
+.feed .k-pedido b,.feed .k-fin b{color:var(--ok)}
+.feed .k-aviso b{color:var(--acc)}
+.more{margin-top:12px}
+button.link{background:none;border:0;color:var(--ink);text-decoration:underline;font:inherit;padding:10px 0;min-height:44px;cursor:pointer}
+.empty{color:var(--soft)}
+form{display:grid;gap:12px;max-width:560px}
+label{font-weight:500;font-size:14px}
+input{width:100%;font:16px Inter,system-ui,sans-serif;padding:12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);margin-top:4px}
+.go{background:var(--ink);color:var(--bg);border:0;border-radius:10px;padding:12px 18px;font:600 16px Inter,sans-serif;min-height:44px;cursor:pointer;justify-self:start}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+footer{padding:22px 0 40px;color:var(--soft);font-size:13px}
+.hide{display:none!important}
+@media(max-width:520px){.stats{gap:8px}.stat small{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top"><span>Avance de Claude</span><button id="refresh" type="button">Actualizar</button></div>
+    <h1 id="title">Cargando…</h1>
+    <span id="pill" class="pill"><span class="dot"></span><span id="pilltx">—</span></span>
+    <div id="meta" class="meta"></div>
+    <div id="chips" class="chips"></div>
+    <div class="stats">
+      <div class="stat"><div class="big" id="sTasks">—</div><small>tareas hechas</small></div>
+      <div class="stat"><div class="big" id="sTime">—</div><small id="sTimeL">en este turno</small></div>
+      <div class="stat"><div class="big" id="sTools">—</div><small>acciones</small></div>
+    </div>
+    <div class="bar" aria-hidden="true"><i id="barI" style="width:0"></i></div>
+  </div>
+</header>
+<div id="alert" class="alert hide"><div class="wrap"><p id="alerttx"></p></div></div>
+<main class="wrap">
+  <section id="setup" class="hide">
+    <h2>Conecta tu panel</h2>
+    <p>Pega el código del gist que te dio el instalador. Se guarda solo en este dispositivo.</p>
+    <form id="form">
+      <label>Código del gist<input id="fGist" autocomplete="off" spellcheck="false" required></label>
+      <label>Token de lectura (opcional, para actualizar cada 15 s en vez de cada minuto)<input id="fTok" type="password" autocomplete="off"></label>
+      <button class="go" type="submit">Guardar</button>
+    </form>
+  </section>
+  <div id="view">
+    <section><h2>Lo que pediste</h2><p id="prompt" class="prompt"></p></section>
+    <section id="secTasks"><h2>Tareas</h2><ul id="tasks" class="tasks"></ul></section>
+    <section id="secMsg" class="hide"><h2>Respuesta de Claude</h2><p id="msg" class="msg"></p></section>
+    <section><h2>Actividad</h2><ul id="feed" class="feed"></ul><button id="more" class="link more hide" type="button">Ver todo</button></section>
+  </div>
+</main>
+<footer class="wrap"><span id="foot"></span> · <button id="cfg" class="link" type="button">Ajustes</button></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {get(k){try{return localStorage.getItem(k)||''}catch{return ''}}, set(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch{}}};
+const TOOLS = {Bash:'Terminal',Read:'Leyendo',Write:'Escribiendo',Edit:'Editando',MultiEdit:'Editando',NotebookEdit:'Editando notebook',
+  Grep:'Buscando en archivos',Glob:'Buscando archivos',WebFetch:'Leyendo web',WebSearch:'Buscando en internet',Task:'Subagente',Agent:'Subagente',
+  TodoWrite:'Tareas',TaskCreate:'Nueva tarea',TaskUpdate:'Tarea actualizada',Skill:'Habilidad'};
+const KINDS = {pedido:'Nuevo pedido',fin:'Terminó el turno',aviso:'Necesita tu atención',sesion:'Sesión',subagente:'Subagente'};
+const STATES = {trabajando:'Trabajando',esperando:'Esperando tu respuesta',terminado:'Terminado',cerrada:'Sesión cerrada',inactiva:'Sin actividad'};
+
+let data = null, sel = null, showAll = false, etag = '', timer = 0, limit = '';
+let gist = '', tok = store.get('cp_token');
+const demo = location.hash === '#demo';
+
+function readHash(){
+  const h = location.hash.slice(1);
+  if (h && h !== 'demo') { gist = h.replace(/[^0-9a-fA-F]/g,''); store.set('cp_gist', gist); }
+  else gist = store.get('cp_gist');
+}
+
+function ago(ms){
+  const s = Math.max(0, Math.round((Date.now()-ms)/1000));
+  if (s < 60) return `hace ${s} s`;
+  if (s < 3600) return `hace ${Math.round(s/60)} min`;
+  if (s < 86400) return `hace ${Math.round(s/3600)} h`;
+  return new Date(ms).toLocaleDateString();
+}
+function dur(ms){
+  if (ms == null || ms < 0) return '—';
+  const m = Math.floor(ms/60000), s = Math.floor(ms/1000)%60;
+  return m >= 60 ? `${Math.floor(m/60)} h ${m%60} min` : m ? `${m} min ${s} s` : `${s} s`;
+}
+const hhmm = ms => new Date(ms).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+const toolName = t => TOOLS[t] || (t||'').replace(/^mcp__[^_]+__/,'').replace(/_/g,' ');
+
+function render(){
+  const ses = data?.sesiones || [];
+  if (!ses.length) {
+    $('title').textContent = gist || demo ? 'Aún no hay actividad' : 'Panel sin conectar';
+    $('pilltx').textContent = 'Esperando datos'; $('pill').className = 'pill';
+    $('meta').textContent = gist ? 'Abre una sesión de Claude Code en tu ordenador y aparecerá aquí.' : '';
+    $('view').classList.toggle('hide', true);
+    return;
+  }
+  $('view').classList.remove('hide');
+  if (!ses.find(s => s.id === sel)) sel = ses[0].id;
+  const s = ses.find(x => x.id === sel);
+  let st = s.estado || 'inactiva';
+  const stale = st === 'trabajando' && Date.now() - s.actualizado > 15*60000;
+
+  $('title').textContent = s.proyecto || 'Proyecto';
+  $('pill').className = 'pill ' + st;
+  $('pilltx').textContent = stale ? 'Sin noticias (¿se cerró?)' : STATES[st] || st;
+  $('meta').textContent = `Última señal ${ago(s.actualizado)} · actualizado ${data._got ? ago(data._got) : ''}`;
+  document.title = `${STATES[st]||st} · ${s.proyecto} — Avance de Claude`;
+
+  $('chips').innerHTML = ses.length < 2 ? '' : ses.map(x =>
+    `<button type="button" data-id="${esc(x.id)}" aria-pressed="${x.id===sel}">${esc(x.proyecto)} · ${esc(STATES[x.estado]||x.estado)}</button>`).join('');
+
+  const tasks = s.tareas || [], done = tasks.filter(t => t.s === 'completed').length;
+  $('sTasks').textContent = tasks.length ? `${done}/${tasks.length}` : '—';
+  $('barI').style.width = tasks.length ? (100*done/tasks.length) + '%' : (st === 'terminado' ? '100%' : '0');
+  const fin = [...(s.eventos||[])].reverse().find(e => e.tipo === 'fin');
+  if (st === 'trabajando' || st === 'esperando') { $('sTime').textContent = dur(Date.now() - (s.turno_inicio || s.inicio)); $('sTimeL').textContent = 'en este turno'; }
+  else { $('sTime').textContent = dur(fin?.duracion); $('sTimeL').textContent = 'duró el último turno'; }
+  $('sTools').textContent = s.herramientas ?? 0;
+
+  const alertOn = st === 'esperando';
+  $('alert').classList.toggle('hide', !alertOn);
+  $('alerttx').textContent = alertOn ? `Claude te necesita: ${s.aviso || 'revisa la sesión en tu ordenador.'}` : '';
+
+  $('prompt').textContent = s.pedido || 'Todavía no hay ningún pedido en esta sesión.';
+  $('secTasks').classList.toggle('hide', !tasks.length);
+  $('tasks').innerHTML = tasks.map(t => `<li class="${esc(t.s)}"><span class="ic">${t.s==='completed'?'✓':''}</span><span>${esc(t.s==='in_progress' && t.a ? t.a : t.t)}</span></li>`).join('');
+
+  const showMsg = st !== 'trabajando' && s.ultimo_mensaje;
+  $('secMsg').classList.toggle('hide', !showMsg);
+  $('msg').textContent = showMsg ? s.ultimo_mensaje : '';
+
+  const ev = [...(s.eventos||[])].reverse(), list = showAll ? ev : ev.slice(0, 25);
+  $('feed').innerHTML = list.length ? list.map(e => {
+    const name = e.tipo === 'herramienta' ? toolName(e.herramienta) : KINDS[e.tipo] || e.tipo;
+    const run = e.tipo === 'herramienta' && e.fin == null && st === 'trabajando';
+    const extra = e.tipo === 'fin' && e.duracion != null ? `Duró ${dur(e.duracion)}` : e.tipo === 'fin' ? '' : e.texto;
+    return `<li class="k-${esc(e.tipo)}${run?' run':''}"><time>${esc(hhmm(e.h))}</time><div><b>${esc(name)}</b>${extra?` <span class="tx">${esc(extra)}</span>`:''}</div></li>`;
+  }).join('') : '<li class="empty">Sin actividad todavía.</li>';
+  $('more').classList.toggle('hide', showAll || ev.length <= 25);
+}
+
+async function load(){
+  clearTimeout(timer);
+  if (demo) { data = sample(); data._got = Date.now(); $('foot').textContent = 'Datos de ejemplo'; render(); return; }
+  if (!gist) { showSetup(true); render(); return; }
+  let wait = tok ? 15000 : 60000;
+  try {
+    const h = {Accept:'application/vnd.github+json'};
+    if (tok) h.Authorization = 'Bearer ' + tok;
+    if (etag) h['If-None-Match'] = etag;
+    const r = await fetch('https://api.github.com/gists/' + gist, {headers:h, cache:'no-store'});
+    const rem = r.headers.get('x-ratelimit-remaining'), reset = +r.headers.get('x-ratelimit-reset');
+    limit = rem != null ? `quedan ${rem} consultas esta hora` : limit;
+    if (rem !== null && +rem < 3 && reset) wait = Math.max(wait, reset*1000 - Date.now() + 2000);
+    if (r.status === 304) { data._got = Date.now(); }
+    else if (r.ok) {
+      etag = r.headers.get('etag') || '';
+      const g = await r.json(), f = g.files?.['progreso.json'];
+      let txt = f?.content || '';
+      if (f?.truncated) txt = await (await fetch(f.raw_url)).text();
+      data = JSON.parse(txt || '{}'); data._got = Date.now();
+    } else if (r.status === 404) throw new Error('No encuentro ese gist. Revisa el código en Ajustes.');
+    else if (r.status === 403 || r.status === 429) throw new Error('GitHub pide esperar (límite de consultas). Reintento en unos minutos.');
+    else throw new Error('GitHub respondió ' + r.status);
+    $('foot').textContent = ['Datos de tu gist privado', tok ? 'cada 15 s' : 'cada minuto', limit].filter(Boolean).join(' · ');
+    render();
+  } catch (e) {
+    $('foot').textContent = [e.message || 'Sin conexión', limit].filter(Boolean).join(' · ');
+    if (!data) { $('title').textContent = 'No se pudo cargar'; $('pilltx').textContent = 'Error'; }
+  }
+  if (!document.hidden) timer = setTimeout(load, wait);
+}
+
+function showSetup(on){
+  $('setup').classList.toggle('hide', !on);
+  if (on) { $('fGist').value = gist; $('fTok').value = tok; }
+}
+
+function sample(){
+  const t = Date.now(), m = 60000;
+  const ev = [
+    ['pedido','Añade inicio de sesión con Google a la app y escribe pruebas',null,-14*m],
+    ['herramienta','src/auth/','Glob',-13.8*m],['herramienta','src/auth/session.ts','Read',-13.5*m],
+    ['herramienta','Lista de tareas actualizada','TodoWrite',-13*m],
+    ['herramienta','Instalar dependencias de OAuth','Bash',-12*m],['herramienta','src/auth/google.ts','Write',-10*m],
+    ['herramienta','src/routes/login.tsx','Edit',-8*m],['aviso','Claude necesita permiso para usar Bash',null,-6*m],
+    ['herramienta','Ejecutar las pruebas de auth','Bash',-4*m],['herramienta','tests/auth.test.ts','Edit',-1.5*m],
+    ['herramienta','Ejecutar las pruebas otra vez','Bash',-0.3*m]
+  ].map(([tipo,texto,herramienta,d],i,a) => ({tipo,texto,herramienta,h:t+d,fin:i<a.length-1?t+d+20000:null}));
+  return {sesiones:[{id:'a',proyecto:'mi-app-web',estado:'trabajando',inicio:t-20*m,turno_inicio:t-14*m,actualizado:t-18000,
+    pedido:'Añade inicio de sesión con Google a la app y escribe pruebas para el flujo completo.',herramientas:23,
+    tareas:[{t:'Revisar el sistema de sesiones actual',s:'completed'},{t:'Configurar OAuth de Google',s:'completed'},
+      {t:'Crear la pantalla de inicio de sesión',s:'completed'},{t:'Escribir pruebas del flujo',s:'in_progress',a:'Escribiendo pruebas del flujo'},
+      {t:'Actualizar la documentación',s:'pending'}],eventos:ev},
+    {id:'b',proyecto:'scripts-datos',estado:'terminado',inicio:t-90*m,actualizado:t-50*m,herramientas:9,pedido:'Limpia el CSV de ventas',
+      ultimo_mensaje:'Listo: limpié 1.240 filas y guardé ventas_limpio.csv.',tareas:[],eventos:[{tipo:'fin',h:t-50*m,duracion:6*m}]}]};
+}
+
+$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sel = b.dataset.id; showAll = false; render(); } });
+$('more').addEventListener('click', () => { showAll = true; render(); });
+$('refresh').addEventListener('click', load);
+$('cfg').addEventListener('click', () => { showSetup($('setup').classList.contains('hide')); $('setup').scrollIntoView({behavior:'smooth'}); });
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  gist = $('fGist').value.trim().split('/').pop().replace(/[^0-9a-fA-F]/g,''); tok = $('fTok').value.trim();
+  store.set('cp_gist', gist); store.set('cp_token', tok); etag = ''; data = null;
+  showSetup(false); load();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); else clearTimeout(timer); });
+window.addEventListener('hashchange', () => { readHash(); etag = ''; load(); });
+setInterval(() => { if (data) render(); }, 1000);
+readHash(); load();
+}
+</script>
+</body>
+</html>
